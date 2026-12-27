@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#10151b">
+<title>Counter Strike Python — браузерная версия</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,Segoe UI,Arial,sans-serif;background:#0c1116;color:#f4f6f7}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:22px;background:radial-gradient(ellipse at 50% 0,#202b31 0,#0c1116 70%)}main{width:min(100%,1040px)}header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 14px}h1{font-size:clamp(20px,3vw,30px);margin:0;letter-spacing:.04em}.tag{color:#9eabb0;font-size:13px}.frame{position:relative;border:1px solid #39464b;border-radius:10px;overflow:hidden;box-shadow:0 18px 60px #0009;background:#344c39}canvas{display:block;width:100%;height:auto;cursor:crosshair;touch-action:none}.overlay{position:absolute;inset:0;display:grid;place-items:center;background:#07100ddd;padding:24px;text-align:center}.overlay[hidden]{display:none}.card{max-width:460px}.card h2{font-size:clamp(30px,5vw,52px);margin:0 0 10px;color:#e34539}.card p{color:#c4ceca;line-height:1.55}.button{border:0;border-radius:6px;padding:12px 22px;background:#e8b64d;color:#17191b;font-weight:800;font-size:15px;cursor:pointer}.button:hover{background:#ffd16c}.help{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:#9eabb0;font-size:13px;padding:12px 3px}.keys{color:#e2e8e5}
+</style>
+</head>
+<body>
+<main>
+<header><h1>COUNTER STRIKE <span style="color:#e8b64d">PYTHON</span></h1><span class="tag">браузерный порт оригинальной игры</span></header>
+<div class="frame"><canvas id="game" width="1000" height="650" aria-label="Игровое поле"></canvas><div class="overlay" id="overlay" hidden><div class="card"><h2 id="endTitle">GAME OVER</h2><p id="endText"></p><button class="button" id="restart">Играть снова</button></div></div></div>
+<div class="help"><span><span class="keys">W A S D</span> движение · мышь прицел · ЛКМ огонь</span><span><span class="keys">R</span> перезарядка · <span class="keys">Enter</span> рестарт</span></div>
+</main>
+<script>
+(()=>{
+const W=1000,H=650,canvas=document.querySelector('#game'),ctx=canvas.getContext('2d'),overlay=document.querySelector('#overlay');
+const walls=[[180,100,350,140],[650,100,850,140],[400,240,600,290],[100,400,280,445],[720,400,900,445],[350,530,480,570],[600,530,730,570]];
+let keys=new Set(),bullets=[],bots=[],score=0,gameOver=false,mouse={x:500,y:300,down:false},lastTime=performance.now(),reloadUntil=0;
+const player={x:100,y:300,hp:100,ammo:12,angle:0,speed:240,lastShot:0,reloading:false};
+function blocked(x,y,r){if(x<r||x>W-r||y<r||y>H-r)return true;return walls.some(([x1,y1,x2,y2])=>x+r>x1&&x-r<x2&&y+r>y1&&y-r<y2)}
+function move(o,dx,dy){if(!blocked(o.x+dx,o.y,17))o.x+=dx;if(!blocked(o.x,o.y+dy,17))o.y+=dy}
+function spawnBot(){for(let i=0;i<200;i++){let x=600+Math.random()*350,y=70+Math.random()*510;if(!blocked(x,y,17)){bots.push({x,y,hp:100,speed:68+Math.random()*42,lastShot:0,angle:0});return}}}
+function start(){score=0;bullets=[];bots=[];gameOver=false;reloadUntil=0;Object.assign(player,{x:100,y:300,hp:100,ammo:12,angle:0,lastShot:0,reloading:false});for(let i=0;i<5;i++)spawnBot();overlay.hidden=true}
+function shoot(now){if(gameOver||player.hp<=0||player.ammo<=0||player.reloading||now-player.lastShot<220)return;player.lastShot=now;player.ammo--;bullets.push({x:player.x,y:player.y,vx:Math.cos(player.angle)*660,vy:Math.sin(player.angle)*660,owner:'player',damage:35,life:1.35})}
+function reload(now){if(gameOver||player.reloading||player.ammo===12)return;player.reloading=true;reloadUntil=now+1200}
+function update(dt,now){if(gameOver)return;if(player.reloading&&now>=reloadUntil){player.ammo=12;player.reloading=false}
+let dx=(keys.has('d')?1:0)-(keys.has('a')?1:0),dy=(keys.has('s')?1:0)-(keys.has('w')?1:0),len=Math.hypot(dx,dy);if(len){dx/=len;dy/=len;move(player,dx*player.speed*dt,dy*player.speed*dt)}player.angle=Math.atan2(mouse.y-player.y,mouse.x-player.x);if(mouse.down)shoot(now);
+for(const b of bots){let bx=player.x-b.x,by=player.y-b.y,d=Math.max(1,Math.hypot(bx,by));b.angle=Math.atan2(by,bx);if(d>180)move(b,bx/d*b.speed*dt,by/d*b.speed*dt);if(d<550&&now-b.lastShot>1100){b.lastShot=now;let a=b.angle+(Math.random()-.5)*.3;bullets.push({x:b.x,y:b.y,vx:Math.cos(a)*360,vy:Math.sin(a)*360,owner:'bot',damage:10,life:1.7})}}
+for(let i=bullets.length-1;i>=0;i--){let b=bullets[i];b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;let remove=b.life<=0||blocked(b.x,b.y,4);if(!remove&&b.owner==='player'){for(const bot of bots){if(Math.hypot(b.x-bot.x,b.y-bot.y)<20){bot.hp-=b.damage;remove=true;if(bot.hp<=0)score++;break}}}else if(!remove&&Math.hypot(b.x-player.x,b.y-player.y)<20){player.hp-=b.damage;remove=true}if(remove)bullets.splice(i,1)}bots=bots.filter(b=>b.hp>0);if(player.hp<=0){gameOver=true;document.querySelector('#endTitle').textContent='GAME OVER';document.querySelector('#endText').textContent=`Твои попадания: ${score}`;overlay.hidden=false}if(!bots){}else if(bots.length===0)for(let i=0;i<5;i++)spawnBot()}
+function person(x,y,a,color,hp){ctx.fillStyle=color;ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,17,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.strokeStyle='#151515';ctx.lineWidth=9;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+Math.cos(a)*32,y+Math.sin(a)*32);ctx.stroke();ctx.fillStyle='#e34539';ctx.fillRect(x-20,y-29,40,5);ctx.fillStyle='#28ed54';ctx.fillRect(x-20,y-29,40*Math.max(0,hp)/100,5)}
+function draw(){ctx.fillStyle='#344c39';ctx.fillRect(0,0,W,H);ctx.strokeStyle='#3d5944';ctx.lineWidth=1;for(let x=0;x<W;x+=50){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke()}for(let y=0;y<H;y+=50){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()}for(const [x1,y1,x2,y2] of walls){ctx.fillStyle='#777d78';ctx.strokeStyle='#b0b5ae';ctx.lineWidth=3;ctx.fillRect(x1,y1,x2-x1,y2-y1);ctx.strokeRect(x1,y1,x2-x1,y2-y1)}if(player.hp>0)person(player.x,player.y,player.angle,'#1689ff',player.hp);for(const b of bots)person(b.x,b.y,b.angle,'#e34539',b.hp);for(const b of bullets){ctx.fillStyle='#ffe35b';ctx.beginPath();ctx.arc(b.x,b.y,4,0,Math.PI*2);ctx.fill()}ctx.fillStyle='#171c22';ctx.fillRect(0,0,W,48);ctx.font='bold 16px Arial';ctx.textBaseline='middle';ctx.fillStyle='#fff';ctx.fillText(`HP: ${Math.max(0,Math.ceil(player.hp))}`,20,24);ctx.fillText(`AMMO: ${player.ammo}/12`,220,24);ctx.fillStyle='#ffe35b';ctx.fillText(`KILLS: ${score}`,440,24);ctx.fillStyle='#fff';ctx.fillText(`BOTS: ${bots.length}`,650,24);if(player.reloading){ctx.fillStyle='#ffe35b';ctx.fillText('RELOADING...',850,24)}}
+function loop(now){let dt=Math.min((now-lastTime)/1000,.04);lastTime=now;update(dt,now);draw();requestAnimationFrame(loop)}
+function pointer(e){const r=canvas.getBoundingClientRect();mouse.x=(e.clientX-r.left)*W/r.width;mouse.y=(e.clientY-r.top)*H/r.height}
+window.addEventListener('keydown',e=>{let k=e.key.toLowerCase();if(['w','a','s','d','r','enter',' '].includes(k))e.preventDefault();keys.add(k);if(k==='r')reload(performance.now());if(k==='enter'&&gameOver)start()});window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));window.addEventListener('blur',()=>{keys.clear();mouse.down=false});canvas.addEventListener('pointermove',pointer);canvas.addEventListener('pointerdown',e=>{pointer(e);mouse.down=true;canvas.setPointerCapture(e.pointerId);shoot(performance.now())});canvas.addEventListener('pointerup',()=>mouse.down=false);document.querySelector('#restart').addEventListener('click',start);start();requestAnimationFrame(loop)
+})();
+</script>
+</body>
+</html>
